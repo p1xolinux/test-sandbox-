@@ -1,0 +1,188 @@
+# @req SCI-ANS-001, SCI-ANS-003
+---
+- name: Assert required database environment variables are set
+  ansible.builtin.assert:
+    that:
+      - db_user | length > 0
+      - db_password | length > 0
+      - db_name | length > 0
+    fail_msg: >-
+      Set SDD_DB_USER, SDD_DB_PASSWORD, and SDD_DB_NAME environment variables
+      before running this playbook.
+
+- name: Check whether namespace exists
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - get
+      - namespace
+      - "{{ k8s_namespace }}"
+  register: namespace_check
+  failed_when: false
+  changed_when: false
+
+- name: Create namespace
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - create
+      - namespace
+      - "{{ k8s_namespace }}"
+  register: namespace_create
+  when: namespace_check.rc != 0
+  changed_when: namespace_create.rc == 0
+
+- name: Check whether database Secret exists
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - get
+      - secret
+      - "{{ db_secret_name }}"
+      - --namespace={{ k8s_namespace }}
+  register: db_secret_check
+  failed_when: false
+  changed_when: false
+
+- name: Create database Secret
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - create
+      - secret
+      - generic
+      - "{{ db_secret_name }}"
+      - --namespace={{ k8s_namespace }}
+      - --from-literal=username={{ db_user }}
+      - --from-literal=password={{ db_password }}
+      - --from-literal=postgres-password={{ db_password }}
+      - --from-literal=database={{ db_name }}
+  register: db_secret_create
+  when: db_secret_check.rc != 0
+  changed_when: db_secret_create.rc == 0
+  no_log: true
+
+- name: Check existing Helm release
+  ansible.builtin.command:
+    argv:
+      - helm
+      - status
+      - "{{ helm_release_name }}"
+      - --namespace
+      - "{{ k8s_namespace }}"
+  register: helm_status_before
+  failed_when: false
+  changed_when: false
+
+- name: Update Helm chart dependencies
+  ansible.builtin.command:
+    argv:
+      - helm
+      - dependency
+      - update
+      - "{{ helm_chart_path }}"
+  register: helm_deps
+  changed_when: >-
+    ('Downloading' in helm_deps.stdout) or
+    ('Saving' in helm_deps.stdout)
+
+- name: Deploy Helm chart (database, API, frontend, ingress)
+  ansible.builtin.command:
+    argv:
+      - helm
+      - upgrade
+      - --install
+      - "{{ helm_release_name }}"
+      - "{{ helm_chart_path }}"
+      - --namespace
+      - "{{ k8s_namespace }}"
+      - --create-namespace
+      - --wait
+      - --timeout
+      - "{{ helm_timeout }}"
+      - --set
+      - postgresql.enabled=true
+      - --set
+      - postgresql.auth.existingSecret={{ db_secret_name }}
+      - --set
+      - postgresql.auth.username={{ db_user }}
+      - --set
+      - postgresql.auth.database={{ db_name }}
+      - --set
+      - api.database.user={{ db_user }}
+      - --set
+      - api.database.password={{ db_password }}
+      - --set
+      - api.database.name={{ db_name }}
+      - --set
+      - api.config.databaseHost={{ db_host }}
+      - --set
+      - api.config.apiPort={{ api_service_port }}
+      - --set
+      - ingress.enabled={{ 'true' if ingress_enabled else 'false' }}
+      - --set
+      - ingress.host={{ ingress_host }}
+      - --set
+      - ingress.api.servicePort={{ api_service_port }}
+  register: helm_deploy
+  failed_when: helm_deploy.rc != 0
+  changed_when: helm_status_before.rc != 0
+  no_log: true
+
+- name: Wait for PostgreSQL pods to become Ready
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - wait
+      - --namespace={{ k8s_namespace }}
+      - --for=condition=Ready
+      - pod
+      - --selector={{ postgresql_label }}
+      - --timeout={{ pod_wait_timeout }}
+  changed_when: false
+
+- name: Wait for API pods to become Ready
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - wait
+      - --namespace={{ k8s_namespace }}
+      - --for=condition=Ready
+      - pod
+      - --selector={{ api_label }}
+      - --timeout={{ pod_wait_timeout }}
+  changed_when: false
+
+- name: Wait for frontend pods to become Ready
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - wait
+      - --namespace={{ k8s_namespace }}
+      - --for=condition=Ready
+      - pod
+      - --selector={{ frontend_label }}
+      - --timeout={{ pod_wait_timeout }}
+  changed_when: false
+
+- name: Wait for all pods in namespace to become Ready
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - wait
+      - --namespace={{ k8s_namespace }}
+      - --for=condition=Ready
+      - pods
+      - --all
+      - --timeout={{ pod_wait_timeout }}
+  changed_when: false
+
+- name: Confirm Ingress resource exists
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - get
+      - ingress
+      - "{{ helm_release_name }}-sdd-navigator"
+      - --namespace={{ k8s_namespace }}
+  changed_when: false

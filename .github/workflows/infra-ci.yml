@@ -1,0 +1,181 @@
+# @req SCI-CI-001, SCI-CI-002, SCI-TRACE-001
+name: Infra CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: infra-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  HELM_CHART: charts/sdd-navigator
+  HELM_RELEASE: sdd-navigator-ci
+
+jobs:
+  # @req SCI-CI-001
+  helm-lint:
+    name: helm-lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.14.4
+
+      - name: Update chart dependencies
+        run: helm dependency update "${HELM_CHART}"
+
+      - name: Helm lint (strict)
+        run: |
+          helm lint "${HELM_CHART}" --strict \
+            --set api.database.user=ciuser \
+            --set api.database.password=cipassword \
+            --set api.database.name=cidb \
+            --set api.config.databaseHost=sdd-navigator-postgresql \
+            --set postgresql.auth.username=ciuser \
+            --set postgresql.auth.password=cipassword \
+            --set postgresql.auth.database=cidb \
+            --set ingress.host=ci.example.local
+
+  # @req SCI-CI-002
+  helm-validate:
+    name: helm-validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.14.4
+
+      - name: Install kubeconform
+        env:
+          KUBECONFORM_VERSION: v0.6.7
+        run: |
+          curl -sSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+            | tar xz
+          sudo mv kubeconform /usr/local/bin/kubeconform
+          kubeconform -v
+
+      - name: Update chart dependencies
+        run: helm dependency update "${HELM_CHART}"
+
+      - name: Render templates and validate with kubeconform (strict)
+        run: |
+          helm template "${HELM_RELEASE}" "${HELM_CHART}" \
+            --set api.database.user=ciuser \
+            --set api.database.password=cipassword \
+            --set api.database.name=cidb \
+            --set api.config.databaseHost=sdd-navigator-postgresql \
+            --set postgresql.auth.username=ciuser \
+            --set postgresql.auth.password=cipassword \
+            --set postgresql.auth.database=cidb \
+            --set ingress.host=ci.example.local \
+            | kubeconform --strict --summary
+
+  # @req SCI-CI-001
+  ansible-lint:
+    name: ansible-lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ansible-lint
+        run: pip install "ansible-lint>=24.2.0" "ansible-core>=2.16"
+
+      - name: Run ansible-lint
+        run: ansible-lint -v ansible/playbook.yml
+
+  # @req SCI-CI-001
+  yamllint:
+    name: yamllint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install yamllint
+        run: pip install yamllint
+
+      - name: Run yamllint (relaxed)
+        run: |
+          yamllint -d "{extends: relaxed, ignore: |
+            **/templates/**
+          }" charts/ ansible/ .github/workflows/infra-ci.yml
+
+  # @req SCI-TRACE-001
+  traceability:
+    name: traceability
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run traceability check
+        run: |
+          chmod +x scripts/check-traceability.sh
+          ./scripts/check-traceability.sh
+
+  # @req SCI-CI-001, SCI-CI-002
+  summary:
+    name: summary
+    runs-on: ubuntu-latest
+    if: always()
+    needs:
+      - helm-lint
+      - helm-validate
+      - ansible-lint
+      - yamllint
+      - traceability
+    steps:
+      - name: Consolidated pass/fail report
+        env:
+          HELM_LINT: ${{ needs.helm-lint.result }}
+          HELM_VALIDATE: ${{ needs.helm-validate.result }}
+          ANSIBLE_LINT: ${{ needs.ansible-lint.result }}
+          YAMLLINT: ${{ needs.yamllint.result }}
+          TRACEABILITY: ${{ needs.traceability.result }}
+        run: |
+          set -euo pipefail
+          echo "=== Infra CI Summary ==="
+          printf '  %-14s %s\n' "helm-lint:" "${HELM_LINT}"
+          printf '  %-14s %s\n' "helm-validate:" "${HELM_VALIDATE}"
+          printf '  %-14s %s\n' "ansible-lint:" "${ANSIBLE_LINT}"
+          printf '  %-14s %s\n' "yamllint:" "${YAMLLINT}"
+          printf '  %-14s %s\n' "traceability:" "${TRACEABILITY}"
+          echo
+
+          failed=0
+          for result in "${HELM_LINT}" "${HELM_VALIDATE}" "${ANSIBLE_LINT}" "${YAMLLINT}" "${TRACEABILITY}"; do
+            if [[ "${result}" != "success" ]]; then
+              failed=1
+            fi
+          done
+
+          if [[ "${failed}" -ne 0 ]]; then
+            echo "RESULT: FAIL (one or more jobs did not succeed)"
+            exit 1
+          fi
+
+          echo "RESULT: PASS (all jobs succeeded)"

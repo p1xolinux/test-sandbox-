@@ -1,0 +1,28 @@
+# @req SCI-ANS-001, SCI-ANS-002, SCI-ANS-003
+---
+# No passwords stored here — supply via environment variables.
+k8s_namespace: sdd-navigator
+helm_release_name: sdd-navigator
+helm_chart_path: "{{ playbook_dir }}/../charts/sdd-navigator"
+helm_timeout: 5m
+
+db_secret_name: sdd-navigator-db
+db_user: "{{ lookup('ansible.builtin.env', 'SDD_DB_USER') }}"
+db_password: "{{ lookup('ansible.builtin.env', 'SDD_DB_PASSWORD') }}"
+db_name: "{{ lookup('ansible.builtin.env', 'SDD_DB_NAME') }}"
+db_host: "{{ helm_release_name }}-postgresql"
+
+ingress_host: "{{ lookup('ansible.builtin.env', 'SDD_INGRESS_HOST') | default('sdd-navigator.local', true) }}"
+ingress_enabled: true
+
+api_service_name: "{{ helm_release_name }}-api"
+api_service_port: 8080
+api_healthcheck_path: /healthcheck
+api_stats_path: /stats
+
+frontend_service_name: "{{ helm_release_name }}-frontend"
+postgresql_label: "app.kubernetes.io/name=postgresql,app.kubernetes.io/instance={{ helm_release_name }}"
+api_label: "app.kubernetes.io/name=api,app.kubernetes.io/instance={{ helm_release_name }}"
+frontend_label: "app.kubernetes.io/name=frontend,app.kubernetes.io/instance={{ helm_release_name }}"
+
+pod_wait_timeout: 300s

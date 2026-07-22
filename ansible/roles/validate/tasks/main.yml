@@ -1,0 +1,116 @@
+# @req SCI-ANS-002, SCI-ANS-003
+---
+- name: Query API /healthcheck via service proxy
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - get
+      - --raw
+      - "/api/v1/namespaces/{{ k8s_namespace }}/services/{{ api_service_name }}:{{ api_service_port }}/proxy{{ api_healthcheck_path }}"
+  register: api_healthcheck
+  failed_when: false
+  changed_when: false
+
+- name: Evaluate API healthcheck result
+  ansible.builtin.set_fact:
+    check_healthcheck_pass: "{{ (api_healthcheck.rc == 0) and ('healthy' in api_healthcheck.stdout) }}"
+  changed_when: false
+
+- name: Report API healthcheck
+  ansible.builtin.debug:
+    msg: "API healthcheck (status healthy): {{ 'PASS' if check_healthcheck_pass | bool else 'FAIL' }}"
+
+- name: Query API /stats via service proxy
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - get
+      - --raw
+      - "/api/v1/namespaces/{{ k8s_namespace }}/services/{{ api_service_name }}:{{ api_service_port }}/proxy{{ api_stats_path }}"
+  register: api_stats
+  failed_when: false
+  changed_when: false
+
+- name: Evaluate API stats result
+  ansible.builtin.set_fact:
+    check_stats_pass: "{{ api_stats.rc == 0 }}"
+  changed_when: false
+
+- name: Report API stats
+  ansible.builtin.debug:
+    msg: "API stats (HTTP 200): {{ 'PASS' if check_stats_pass | bool else 'FAIL' }}"
+
+- name: Collect pod phases in namespace
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - get
+      - pods
+      - --namespace={{ k8s_namespace }}
+      - -o
+      - jsonpath={.items[*].status.phase}
+  register: pod_phases
+  failed_when: false
+  changed_when: false
+
+- name: Evaluate pods Running result
+  ansible.builtin.set_fact:
+    check_pods_pass: >-
+      {{
+        (pod_phases.rc == 0) and
+        (pod_phases.stdout.split() | length > 0) and
+        (pod_phases.stdout.split() | reject('equalto', 'Running') | list | length == 0)
+      }}
+  changed_when: false
+
+- name: Report pods Running
+  ansible.builtin.debug:
+    msg: "All pods Running: {{ 'PASS' if check_pods_pass | bool else 'FAIL' }} (phases={{ pod_phases.stdout }})"
+
+- name: Resolve PostgreSQL pod name
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - get
+      - pods
+      - --namespace={{ k8s_namespace }}
+      - --selector={{ postgresql_label }}
+      - -o
+      - jsonpath={.items[0].metadata.name}
+  register: postgresql_pod
+  failed_when: false
+  changed_when: false
+
+- name: Run pg_isready inside PostgreSQL pod
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - exec
+      - --namespace={{ k8s_namespace }}
+      - "{{ postgresql_pod.stdout }}"
+      - --
+      - pg_isready
+      - -U
+      - "{{ db_user }}"
+      - -d
+      - "{{ db_name }}"
+  register: pg_isready
+  failed_when: false
+  changed_when: false
+  when: postgresql_pod.stdout | length > 0
+
+- name: Evaluate PostgreSQL readiness result
+  ansible.builtin.set_fact:
+    check_pg_pass: >-
+      {{
+        (postgresql_pod.stdout | length > 0) and
+        (pg_isready is defined) and
+        (not (pg_isready.skipped | default(false))) and
+        (pg_isready.rc | default(1) == 0) and
+        ('accepting connections' in (pg_isready.stdout | default('')))
+      }}
+  changed_when: false
+
+- name: Report PostgreSQL pg_isready
+  ansible.builtin.debug:
+    msg: "PostgreSQL pg_isready: {{ 'PASS' if check_pg_pass | bool else 'FAIL' }}"
