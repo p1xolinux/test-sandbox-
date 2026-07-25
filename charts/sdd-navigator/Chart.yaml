@@ -1,7 +1,9 @@
 # @req SCI-HELM-002, SCI-HELM-006
 apiVersion: v2
 name: sdd-navigator
-description: Umbrella Helm chart for SDD Navigator (API, frontend, PostgreSQL, Ingress)
+description: >-
+  Umbrella Helm chart for SDD Navigator
+  (API, frontend, PostgreSQL, Ingress)
 type: application
 version: 0.1.0
 appVersion: "1.0.0"

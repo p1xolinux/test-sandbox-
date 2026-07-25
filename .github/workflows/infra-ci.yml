@@ -62,7 +62,9 @@ jobs:
         env:
           KUBECONFORM_VERSION: v0.6.7
         run: |
-          curl -sSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+          BASE="https://github.com/yannh/kubeconform/releases/download"
+          curl -sSL \
+            "${BASE}/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
             | tar xz
           sudo mv kubeconform /usr/local/bin/kubeconform
           kubeconform -v
@@ -167,7 +169,13 @@ jobs:
           echo
 
           failed=0
-          for result in "${HELM_LINT}" "${HELM_VALIDATE}" "${ANSIBLE_LINT}" "${YAMLLINT}" "${TRACEABILITY}"; do
+          for result in \
+            "${HELM_LINT}" \
+            "${HELM_VALIDATE}" \
+            "${ANSIBLE_LINT}" \
+            "${YAMLLINT}" \
+            "${TRACEABILITY}"
+          do
             if [[ "${result}" != "success" ]]; then
               failed=1
             fi
