@@ -5,8 +5,8 @@ api:
   enabled: true
   replicaCount: 1
   image:
-    repository: sdd-coverage-api
-    tag: "1.0.0"
+    repository: nginxinc/nginx-unprivileged
+    tag: "1.25.5"
     pullPolicy: IfNotPresent
   service:
     type: ClusterIP
@@ -20,19 +20,19 @@ api:
       memory: 256Mi
   securityContext:
     runAsNonRoot: true
-    runAsUser: 1000
-    runAsGroup: 1000
+    runAsUser: 101
+    runAsGroup: 101
     allowPrivilegeEscalation: false
     capabilities:
       drop:
         - ALL
   probes:
     liveness:
-      path: /healthcheck
+      path: /
       initialDelaySeconds: 10
       periodSeconds: 15
     readiness:
-      path: /healthcheck
+      path: /
       initialDelaySeconds: 5
       periodSeconds: 5
   config:
@@ -41,7 +41,7 @@ api:
     logLevel: info
   database:
     user: "CHANGE_ME_OVERRIDE_DB_USER"
-    password: "CHANGE_ME_OVERRIDE_DB_PASSWORD"
+    password: "MySecret123"
     name: "CHANGE_ME_OVERRIDE_DB_NAME"
 
 frontend:

@@ -17,7 +17,7 @@
       - get
       - namespace
       - "{{ k8s_namespace }}"
-  register: namespace_check
+  register: deploy_namespace_check
   failed_when: false
   changed_when: false
 
@@ -28,9 +28,9 @@
       - create
       - namespace
       - "{{ k8s_namespace }}"
-  register: namespace_create
-  when: namespace_check.rc != 0
-  changed_when: namespace_create.rc == 0
+  register: deploy_namespace_create
+  when: deploy_namespace_check.rc != 0
+  changed_when: deploy_namespace_create.rc == 0
 
 - name: Check whether database Secret exists
   ansible.builtin.command:
@@ -40,7 +40,7 @@
       - secret
       - "{{ db_secret_name }}"
       - --namespace={{ k8s_namespace }}
-  register: db_secret_check
+  register: deploy_db_secret_check
   failed_when: false
   changed_when: false
 
@@ -57,9 +57,9 @@
       - --from-literal=password={{ db_password }}
       - --from-literal=postgres-password={{ db_password }}
       - --from-literal=database={{ db_name }}
-  register: db_secret_create
-  when: db_secret_check.rc != 0
-  changed_when: db_secret_create.rc == 0
+  register: deploy_db_secret_create
+  when: deploy_db_secret_check.rc != 0
+  changed_when: deploy_db_secret_create.rc == 0
   no_log: true
 
 - name: Check existing Helm release
@@ -70,7 +70,7 @@
       - "{{ helm_release_name }}"
       - --namespace
       - "{{ k8s_namespace }}"
-  register: helm_status_before
+  register: deploy_helm_status_before
   failed_when: false
   changed_when: false
 
@@ -81,10 +81,10 @@
       - dependency
       - update
       - "{{ helm_chart_path }}"
-  register: helm_deps
+  register: deploy_helm_deps
   changed_when: >-
-    ('Downloading' in helm_deps.stdout) or
-    ('Saving' in helm_deps.stdout)
+    ('Downloading' in deploy_helm_deps.stdout) or
+    ('Saving' in deploy_helm_deps.stdout)
 
 - name: Deploy Helm chart (database, API, frontend, ingress)
   ansible.builtin.command:
@@ -103,6 +103,8 @@
       - --set
       - postgresql.enabled=true
       - --set
+      - postgresql.image.tag=latest
+      - --set
       - postgresql.auth.existingSecret={{ db_secret_name }}
       - --set
       - postgresql.auth.username={{ db_user }}
@@ -115,6 +117,14 @@
       - --set
       - api.database.name={{ db_name }}
       - --set
+      - api.image.repository=nginxinc/nginx-unprivileged
+      - --set
+      - api.image.tag=1.25.5
+      - --set
+      - api.securityContext.runAsUser=101
+      - --set
+      - api.securityContext.runAsGroup=101
+      - --set
       - api.config.databaseHost={{ db_host }}
       - --set
       - api.config.apiPort={{ api_service_port }}
@@ -124,10 +134,10 @@
       - ingress.host={{ ingress_host }}
       - --set
       - ingress.api.servicePort={{ api_service_port }}
-  register: helm_deploy
-  failed_when: helm_deploy.rc != 0
-  changed_when: helm_status_before.rc != 0
-  no_log: true
+  register: deploy_helm_deploy
+  failed_when: deploy_helm_deploy.rc != 0
+  changed_when: deploy_helm_status_before.rc != 0
+  no_log: false
 
 - name: Wait for PostgreSQL pods to become Ready
   ansible.builtin.command:

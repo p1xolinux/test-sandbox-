@@ -2,8 +2,8 @@
 replicaCount: 1
 
 image:
-  repository: sdd-coverage-api
-  tag: "1.0.0"
+  repository: nginxinc/nginx-unprivileged
+  tag: 1.25.5
   pullPolicy: IfNotPresent
 
 service:
@@ -20,8 +20,8 @@ resources:
 
 securityContext:
   runAsNonRoot: true
-  runAsUser: 1000
-  runAsGroup: 1000
+  runAsUser: 101
+  runAsGroup: 101
   allowPrivilegeEscalation: false
   capabilities:
     drop:
@@ -29,11 +29,11 @@ securityContext:
 
 probes:
   liveness:
-    path: /healthcheck
+    path: /
     initialDelaySeconds: 10
     periodSeconds: 15
   readiness:
-    path: /healthcheck
+    path: /
     initialDelaySeconds: 5
     periodSeconds: 5
 

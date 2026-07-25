@@ -1,21 +1,20 @@
 # @req SCI-HELM-004, SCI-HELM-006
-{{- if .Values.ingress.enabled }}
+# {{ if .Values.ingress.enabled }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: {{ include "sdd-navigator.fullname" . }}
-  labels:
-    {{- include "sdd-navigator.labels" . | nindent 4 }}
+  labels: {{ include "sdd-navigator.labels" . | nindent 4 }}
 spec:
-  {{- with .Values.ingress.className }}
+  # {{ with .Values.ingress.className }}
   ingressClassName: {{ . }}
-  {{- end }}
-  {{- if .Values.ingress.tls.enabled }}
+  # {{ end }}
+  # {{ if .Values.ingress.tls.enabled }}
   tls:
     - hosts:
         - {{ .Values.ingress.host | quote }}
       secretName: {{ .Values.ingress.tls.secretName | quote }}
-  {{- end }}
+  # {{ end }}
   rules:
     - host: {{ .Values.ingress.host | quote }}
       http:
@@ -34,4 +33,4 @@ spec:
                 name: {{ include "sdd-navigator.frontend.fullname" . }}
                 port:
                   number: {{ .Values.ingress.frontend.servicePort }}
-{{- end }}
+# {{ end }}

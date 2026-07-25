@@ -1,0 +1,12 @@
+dependencies:
+- name: api
+  repository: file://charts/api
+  version: 0.1.0
+- name: frontend
+  repository: file://charts/frontend
+  version: 0.1.0
+- name: postgresql
+  repository: oci://registry-1.docker.io/bitnamicharts
+  version: 15.5.22
+digest: sha256:fb7db29a0d28e9e7d5af90a1140da093720287243c8d30b49d359ee7423c9b8b
+generated: "2026-07-24T14:18:34.313285937+03:00"
