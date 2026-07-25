@@ -121,10 +121,7 @@ jobs:
         run: pip install yamllint
 
       - name: Run yamllint (relaxed)
-        run: |
-          yamllint -d "{extends: relaxed, ignore: |
-            **/templates/**
-          }" charts/ ansible/ .github/workflows/infra-ci.yml
+        run: yamllint -d relaxed .
 
   # @req SCI-TRACE-001
   traceability:
