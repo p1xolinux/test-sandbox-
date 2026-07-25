@@ -41,7 +41,7 @@ api:
     logLevel: info
   database:
     user: "CHANGE_ME_OVERRIDE_DB_USER"
-    password: "MySecret123"
+    password: "CHANGE_ME_OVERRIDE_DB_PASSWORD"
     name: "CHANGE_ME_OVERRIDE_DB_NAME"
 
 frontend:

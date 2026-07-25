@@ -1,4 +1,4 @@
-# @req SCI-FAKE-999
+# @req SCI-CI-001, SCI-CI-002, SCI-TRACE-001
 name: Infra CI
 
 on:
