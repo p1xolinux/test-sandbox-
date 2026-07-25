@@ -25,12 +25,6 @@ spec:
                 name: {{ include "api.fullname" . }}
             - secretRef:
                 name: {{ include "api.fullname" . }}
-          livenessProbe:
-            httpGet:
-              path: {{ .Values.probes.liveness.path }}
-              port: http
-            initialDelaySeconds: {{ .Values.probes.liveness.initialDelaySeconds }}  # yamllint disable-line rule:line-length
-            periodSeconds: {{ .Values.probes.liveness.periodSeconds }}
           readinessProbe:
             httpGet:
               path: {{ .Values.probes.readiness.path }}
